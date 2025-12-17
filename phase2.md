@@ -10,11 +10,12 @@
 
 | Feature | Status | File |
 |---------|--------|------|
-| Endfire beamformer (delay-subtract) | ✅ Done | `mic_test.c` |
-| NLMS adaptive filter (32 taps) | ✅ Done | `mic_test.c` |
-| Double-talk detection | ✅ Done | `mic_test.c` |
-| Noise gate | ✅ Done | `mic_test.c` |
-| AGC + soft limiter | ✅ Done | `mic_test.c` |
+| Endfire beamformer (delay-subtract) | ✅ Done | `main/dsp.c` |
+| NLMS adaptive filter (32 taps) | ✅ Done | `main/dsp.c` |
+| Double-talk detection | ✅ Done | `main/dsp.c` |
+| Noise gate | ✅ Done | `main/dsp.c` |
+| AGC + soft limiter | ✅ Done | `main/dsp.c` |
+| Modular Refactoring | ✅ Done | `dsp.c`, `i2s_mic.c`, `usb_audio.c` |
 
 ---
 
@@ -35,21 +36,15 @@
 6. IFFT back to time domain
 ```
 
-**ESP32-S3 Resources Needed**:
-- FFT size: 256 or 512 samples
-- ESP-DSP `dsps_fft2r_fc32` for FFT
-- ~2KB additional RAM for complex buffers
-- ~5-10% additional CPU
-
-**Implementation Hint**:
-```c
-#include "dsps_fft2r.h"
-#include "dsps_wind_hann.h"
-
-// Use Hann window to reduce spectral leakage
-float window[FFT_SIZE];
-dsps_wind_hann_f32(window, FFT_SIZE);
-```
+**Implementation Details**:
+- Add processing to `main/dsp.c`:
+  - `dsp_process_fft()` function
+  - Overlap-add buffering
+- Add config to `main/config.h`:
+  - `#define CFG_FFT_SIZE 256`
+- **Resources**:
+  - ESP-DSP `dsps_fft2r_fc32`
+  - ~2KB RAM for buffers
 
 ---
 
@@ -65,90 +60,24 @@ dsps_wind_hann_f32(window, FFT_SIZE);
 4. Apply to beamformer output spectrum
 ```
 
-**Noise Estimation**:
-- Use VAD (Voice Activity Detection) to detect silence
-- Update noise estimate only during silence
-- Smooth estimate: P_noise = α * P_noise + (1-α) * current
-
-**ESP-DSP Functions**:
-```c
-dsps_mul_f32()    // Element-wise multiply
-dsps_add_f32()    // Element-wise add
-dsps_sqrt_f32()   // Square root
-```
+**Integration**:
+- Add to `dsp_process_frame()` in `main/dsp.c` (or new frequency domain handler)
+- Use VAD state from `detect_double_talk()` to update noise estimate
 
 ---
 
-### 3. Simple VAD (Voice Activity Detection)
-
-**Purpose**: Needed for Wiener filter noise estimation and double-talk detection improvement.
-
-**Algorithm** (Energy-based):
-```c
-float frame_energy = compute_rms(buffer, len);
-float long_term_energy = 0.99f * long_term + 0.01f * frame_energy;
-
-bool is_speech = (frame_energy > 2.0f * long_term_energy) && 
-                 (frame_energy > MIN_SPEECH_ENERGY);
-```
-
-**Zero-Crossing Rate Enhancement**:
-```c
-int zcr = 0;
-for (int i = 1; i < len; i++) {
-    if ((buffer[i] > 0) != (buffer[i-1] > 0)) zcr++;
-}
-// Speech: medium ZCR, Noise: high ZCR, Silence: low ZCR
-```
-
----
-
-### 4. Spectral Subtraction (Simpler Alternative to Wiener)
+### 3. Spectral Subtraction (Simpler Alternative)
 
 **Purpose**: Quick-and-dirty noise reduction if Wiener is too complex.
 
 **Algorithm**:
 ```
 Y(k) = X(k) - α * N(k)
-if Y(k) < β * N(k): Y(k) = β * N(k)  // Prevent negative energy
 ```
 
-Where:
-- X(k) = noisy signal spectrum
-- N(k) = estimated noise spectrum
-- α = oversubtraction factor (1.0 - 2.0)
-- β = spectral floor (0.01 - 0.1)
-
----
-
-## Phase 3: Future Enhancements
-
-### Configurable Parameters via USB
-- Allow host to adjust NLMS μ, noise gate threshold, gain
-- Use USB HID or custom descriptor
-
-### Multi-Band Processing
-- Split spectrum into bands (low/mid/high)
-- Apply different gains per band
-- Better handling of different noise types
-
-### Machine Learning VAD
-- Train small NN for speech/noise classification
-- ESP32-S3 can run small quantized models
-
----
-
-## Resource Budget (Phase 2)
-
-| Component | CPU | RAM |
-|-----------|-----|-----|
-| Current (Phase 1) | ~10% | ~400B |
-| FFT/IFFT (256pt) | ~8% | ~2KB |
-| Coherence | ~3% | ~256B |
-| Wiener | ~5% | ~512B |
-| **Total** | **~26%** | **~3KB** |
-
-ESP32-S3 @ 240MHz has plenty of headroom for Phase 2.
+**Files to Modify**:
+- `main/dsp.c`: Implement spectral subtraction logic
+- `main/dsp.h`: Expose control functions
 
 ---
 
@@ -156,9 +85,10 @@ ESP32-S3 @ 240MHz has plenty of headroom for Phase 2.
 
 | File | Changes |
 |------|---------|
-| `mic_test.c` | Add FFT processing, coherence calc |
-| `CMakeLists.txt` | May need to add ESP-DSP FFT libs |
-| `sdkconfig.defaults` | Enable ESP-DSP FFT optimizations |
+| `main/dsp.c` | Add Frequency Domain processing (FFT, Coherence, etc.) |
+| `main/dsp.h` | Add new public API for spectral features |
+| `main/config.h` | Add FFT size, window type, overlap parameters |
+| `main/CMakeLists.txt` | Ensure `esp-dsp` is linked (already done) |
 
 ---
 
