@@ -20,6 +20,9 @@ static const char *TAG = "USB_AUDIO";
 // PRIVATE STATE
 // ============================================================================
 
+// Mute state - skip DSP when muted to save resources
+static volatile bool s_is_muted = false;
+
 // Statistics
 static uint32_t s_callback_count = 0;
 static uint32_t s_bytes_sent = 0;
@@ -38,6 +41,13 @@ static esp_err_t uac_input_callback(uint8_t *buf, size_t len,
                                     size_t *bytes_read, void *cb_ctx) {
   (void)cb_ctx;
   s_callback_count++;
+
+  // === OPTIMIZATION: Skip all processing when muted ===
+  if (s_is_muted) {
+    memset(buf, 0, len);
+    *bytes_read = len;
+    return ESP_OK;
+  }
 
   size_t samples_needed = len / CFG_BYTES_PER_SAMPLE;
   if (samples_needed > CFG_BUFFER_SIZE) {
@@ -82,7 +92,9 @@ static esp_err_t uac_input_callback(uint8_t *buf, size_t len,
 
 static void uac_mute_callback(uint32_t mute, void *cb_ctx) {
   (void)cb_ctx;
-  ESP_LOGI(TAG, "Mute: %lu", mute);
+  s_is_muted = (mute != 0);
+  ESP_LOGI(TAG, "Mute: %s (DSP %s)", s_is_muted ? "ON" : "OFF",
+           s_is_muted ? "PAUSED" : "ACTIVE");
 }
 
 static void uac_volume_callback(uint32_t volume, void *cb_ctx) {
