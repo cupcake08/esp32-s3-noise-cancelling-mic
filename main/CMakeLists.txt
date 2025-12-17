@@ -1,6 +1,6 @@
 idf_component_register(
     SRCS 
-        "mic_test.c"
+        "main.c"
         "dsp.c"
         "i2s_mic.c"
         "usb_audio.c"
