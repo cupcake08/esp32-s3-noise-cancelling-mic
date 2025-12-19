@@ -56,4 +56,88 @@ int16_t dsp_inmp441_to_16bit(int32_t raw);
  */
 float dsp_get_agc_gain(void);
 
+/**
+ * @brief Apply high-pass filter to remove DC offset and low-frequency rumble
+ *
+ * Uses a single-pole IIR filter with ~80Hz cutoff at 16kHz sample rate.
+ * This is essential for MEMS mics like INMP441 which may have DC offset.
+ *
+ * @param samples   Buffer of 16-bit samples (modified in-place)
+ * @param count     Number of samples
+ */
+void dsp_highpass_filter(int16_t *samples, int count);
+
+/**
+ * @brief Apply delay-and-subtract beamformer
+ *
+ * Creates a cardioid pickup pattern to enhance front and reject rear.
+ * Uses CFG_BEAMFORM_RATIO to control cancellation aggressiveness.
+ *
+ * @param front     Front microphone samples
+ * @param rear      Rear microphone samples
+ * @param output    Output buffer (modified)
+ * @param count     Number of samples
+ */
+void dsp_beamform(const int16_t *front, const int16_t *rear, int16_t *output,
+                  int count);
+
+/**
+ * @brief Apply NLMS adaptive filter for residual noise cancellation
+ *
+ * Uses reference signal to adaptively cancel correlated noise.
+ * Double-talk detection freezes adaptation during speech.
+ * CFG_NLMS_RATIO controls blending (0.0=bypass, 1.0=full effect).
+ *
+ * @param primary     Primary signal (modified in-place)
+ * @param reference   Reference/noise signal
+ * @param count       Number of samples
+ */
+void dsp_nlms_filter(int16_t *primary, const int16_t *reference, int count);
+
+/**
+ * @brief Apply soft limiting to prevent harsh clipping on loud sounds
+ *
+ * Compresses samples that exceed the threshold instead of hard clipping.
+ *
+ * @param samples   Buffer of 16-bit samples (modified in-place)
+ * @param count     Number of samples
+ */
+void dsp_soft_limit(int16_t *samples, int count);
+
+/**
+ * @brief Apply smooth noise gate to silence low-level background noise
+ *
+ * Uses frame RMS with hysteresis and attack/release envelope for smooth
+ * operation. Opens when RMS > CFG_NOISE_GATE_OPEN_THRESH, closes when RMS <
+ * CFG_NOISE_GATE_CLOSE_THRESH.
+ *
+ * @param samples   Buffer of 16-bit samples (modified in-place)
+ * @param count     Number of samples
+ */
+void dsp_noise_gate(int16_t *samples, int count);
+
+/**
+ * @brief Apply Automatic Gain Control to normalize volume levels
+ *
+ * Smoothly adjusts gain to maintain consistent output level.
+ *
+ * @param samples   Buffer of 16-bit samples (modified in-place)
+ * @param count     Number of samples
+ */
+void dsp_agc(int16_t *samples, int count);
+
+/**
+ * @brief Process complete DSP pipeline in a single call
+ *
+ * Runs all stages: Beamformer → NLMS → HP Filter → Soft Limiter → Noise Gate →
+ * AGC
+ *
+ * @param front   Front microphone samples (16-bit)
+ * @param rear    Rear microphone samples (16-bit)
+ * @param output  Output buffer
+ * @param count   Number of samples
+ */
+void dsp_process_pipeline(const int16_t *front, const int16_t *rear,
+                          int16_t *output, int count);
+
 #endif // DSP_H

@@ -23,9 +23,13 @@ esp_err_t i2s_mic_init(void) {
   ESP_LOGI(TAG, "  Pins: SCK=%d, WS=%d, SD=%d", CFG_I2S_PIN_SCK, CFG_I2S_PIN_WS,
            CFG_I2S_PIN_SD);
 
-  // Channel configuration
+  // Channel configuration with explicit DMA buffer settings
+  // More DMA buffers = less chance of underrun
   i2s_chan_config_t chan_cfg =
       I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
+  chan_cfg.dma_desc_num = 6;    // 6 DMA descriptors (default is 4)
+  chan_cfg.dma_frame_num = 240; // 240 frames per descriptor
+
   esp_err_t ret = i2s_new_channel(&chan_cfg, NULL, &s_rx_handle);
   if (ret != ESP_OK) {
     ESP_LOGE(TAG, "Failed to create I2S channel: %s", esp_err_to_name(ret));

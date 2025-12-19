@@ -26,6 +26,7 @@ static volatile bool s_is_muted = false;
 // Statistics
 static uint32_t s_callback_count = 0;
 static uint32_t s_bytes_sent = 0;
+static uint32_t s_underrun_count = 0; // Track I2S read failures
 
 // Audio buffers
 static int32_t *s_raw_buf = NULL;
@@ -61,6 +62,7 @@ static esp_err_t uac_input_callback(uint8_t *buf, size_t len,
       i2s_mic_read(s_raw_buf, samples_needed * 8, &i2s_bytes_read, 100);
 
   if (ret != ESP_OK || i2s_bytes_read == 0) {
+    s_underrun_count++; // Track underruns for debugging
     memset(buf, 0, len);
     *bytes_read = len;
     return ESP_OK;
@@ -68,19 +70,21 @@ static esp_err_t uac_input_callback(uint8_t *buf, size_t len,
 
   int frames_read = i2s_bytes_read / 8;
 
-  // Extract front (L) and rear (R) channels
+  // Extract front (Left) and rear (Right) mic samples
   for (int i = 0; i < frames_read; i++) {
-    s_front_samples[i] = dsp_inmp441_to_16bit(s_raw_buf[i * 2]);
-    s_rear_samples[i] = dsp_inmp441_to_16bit(s_raw_buf[i * 2 + 1]);
+    s_front_samples[i] = dsp_inmp441_to_16bit(s_raw_buf[i * 2]); // Left = Front
+    s_rear_samples[i] =
+        dsp_inmp441_to_16bit(s_raw_buf[i * 2 + 1]); // Right = Rear
   }
 
-  // Process through DSP pipeline
-  dsp_process_frame(s_front_samples, s_rear_samples, s_output_buf, frames_read);
+  // === Run complete DSP pipeline ===
+  dsp_process_pipeline(s_front_samples, s_rear_samples, s_output_buf,
+                       frames_read);
 
   // Debug log every ~second
   if (s_callback_count % 100 == 0) {
-    ESP_LOGI(TAG, "CB#%lu frames=%d AGC=%.2f", s_callback_count, frames_read,
-             dsp_get_agc_gain());
+    ESP_LOGI(TAG, "CB#%lu FULL_PIPELINE AGC=%.2f underruns=%lu",
+             s_callback_count, dsp_get_agc_gain(), s_underrun_count);
   }
 
   memcpy(buf, s_output_buf, frames_read * CFG_BYTES_PER_SAMPLE);
@@ -151,7 +155,8 @@ void usb_audio_start(void) {
   ESP_LOGI(TAG, "DSP Pipeline:");
   ESP_LOGI(TAG, "  1. Beamformer (delay=%d samples)", CFG_DELAY_SAMPLES);
   ESP_LOGI(TAG, "  2. NLMS Filter (%d taps)", CFG_NLMS_FILTER_LEN);
-  ESP_LOGI(TAG, "  3. Noise Gate (thresh=%.0f)", CFG_NOISE_GATE_THRESH);
+  ESP_LOGI(TAG, "  3. Noise Gate (open=%.0f, close=%.0f)",
+           CFG_NOISE_GATE_OPEN_THRESH, CFG_NOISE_GATE_CLOSE_THRESH);
   ESP_LOGI(TAG, "  4. AGC + Soft Limiter");
   ESP_LOGI(TAG, "================================================");
 
