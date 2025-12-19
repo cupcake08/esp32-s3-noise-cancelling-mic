@@ -5,6 +5,7 @@
 
 #include "dsp.h"
 #include "config.h"
+#include "fft_processing.h"
 #include <math.h>
 #include <string.h>
 
@@ -288,7 +289,10 @@ void dsp_process_pipeline(const int16_t *front, const int16_t *rear,
   // Stage 4: Noise gate
   dsp_noise_gate(output, count);
 
-  // Stage 5: AGC
+  // Stage 5: Spectral subtraction (FFT-based)
+  fft_spectral_subtract(output, count);
+
+  // Stage 6: AGC
   dsp_agc(output, count);
 }
 

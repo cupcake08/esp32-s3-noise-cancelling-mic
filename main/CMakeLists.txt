@@ -4,6 +4,7 @@ idf_component_register(
         "dsp.c"
         "i2s_mic.c"
         "usb_audio.c"
+        "fft_processing.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES esp_driver_gpio driver
+    PRIV_REQUIRES esp_driver_gpio driver esp-dsp
 )

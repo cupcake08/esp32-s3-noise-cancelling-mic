@@ -14,6 +14,7 @@
 #include "config.h"
 #include "dsp.h"
 #include "esp_log.h"
+#include "fft_processing.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "i2s_mic.h"
@@ -95,6 +96,11 @@ void app_main(void) {
 
   // Initialize DSP
   dsp_init();
+
+  // Initialize FFT processing (spectral subtraction)
+  if (!fft_init()) {
+    ESP_LOGW(TAG, "FFT init failed - spectral subtraction disabled");
+  }
 
   // Initialize I2S microphones
   if (i2s_mic_init() != ESP_OK) {

@@ -26,19 +26,18 @@
 
 #define CFG_SAMPLE_RATE 16000  // Hz
 #define CFG_BYTES_PER_SAMPLE 2 // 16-bit audio
-#define CFG_BUFFER_SIZE                                                        \
-  256 // Samples per processing frame (reduced for lower latency)
+#define CFG_BUFFER_SIZE 256    // Samples per processing frame
 
 // ============================================================================
 // BEAMFORMING CONFIGURATION
 // ============================================================================
 
 #define CFG_MIC_SPACING_MM 65     // Distance between microphones (mm)
-#define CFG_SPEED_OF_SOUND 343.0f // m/s at ~20°C
+#define CFG_SPEED_OF_SOUND 343.0f // Speed of sound (m/s at ~20°C)
 #define CFG_DELAY_SAMPLES 3       // Calculated: (0.065/343)*16000 ≈ 3
 #define CFG_BEAMFORM_RATIO                                                     \
   0.8f // Rear mic subtraction ratio (0.0-1.0)
-       // Lower = less cancellation, less harshness
+       // Lower = less cancellation, smoother
        // Higher = more cancellation, more aggressive
 
 // ============================================================================
@@ -46,10 +45,9 @@
 // ============================================================================
 
 #define CFG_NLMS_FILTER_LEN 32 // Number of filter taps
-#define CFG_NLMS_MU 0.06f      // Step size (tightened from 0.03)
+#define CFG_NLMS_MU 0.06f      // Adaptation step size (0.01-0.1)
 #define CFG_NLMS_EPSILON 1e-6f // Regularization constant
-#define CFG_NLMS_RATIO                                                         \
-  0.5f // Blend ratio (tightened from 0.3 for better cancellation)
+#define CFG_NLMS_RATIO 0.5f    // Blend ratio (0.0=bypass, 1.0=full NLMS)
 
 // ============================================================================
 // DOUBLE-TALK DETECTION
@@ -58,21 +56,30 @@
 #define CFG_DTD_THRESHOLD 3.0f // Primary/Reference energy ratio
 
 // ============================================================================
-// OUTPUT PROCESSING
+// FFT / SPECTRAL SUBTRACTION
 // ============================================================================
 
-// Noise Gate - smooth implementation with hysteresis
-#define CFG_NOISE_GATE_OPEN_THRESH                                             \
-  60.0f // RMS above this = gate opens (lowered more!)
-#define CFG_NOISE_GATE_CLOSE_THRESH 30.0f // RMS below this = gate closes
-#define CFG_NOISE_GATE_ATTACK                                                  \
-  0.5f // Gate opening speed (increased for fast speech!)
-#define CFG_NOISE_GATE_RELEASE                                                 \
-  0.015f // Gate closing speed (slower - hold open longer!)
+#define CFG_FFT_SIZE 256             // FFT size (power of 2)
+#define CFG_FFT_OVERLAP 128          // Overlap samples (50% overlap)
+#define CFG_SPECTRAL_SUB_FACTOR 1.0f // Noise subtraction strength (1.0 = full)
+#define CFG_SPECTRAL_FLOOR 0.01f     // Minimum gain to prevent silence
 
-#define CFG_TARGET_RMS 12000.0f       // AGC target output level (increased!)
-#define CFG_MAX_GAIN 12.0f            // Maximum AGC amplification (increased!)
-#define CFG_SOFT_CLIP_THRESH 28000.0f // Soft clipping begins here
+// ============================================================================
+// NOISE GATE
+// ============================================================================
+
+#define CFG_NOISE_GATE_OPEN_THRESH 60.0f  // RMS threshold to open gate
+#define CFG_NOISE_GATE_CLOSE_THRESH 30.0f // RMS threshold to close gate
+#define CFG_NOISE_GATE_ATTACK 0.5f        // Gate opening speed (0.0-1.0)
+#define CFG_NOISE_GATE_RELEASE 0.015f     // Gate closing speed (0.0-1.0)
+
+// ============================================================================
+// AGC & OUTPUT PROCESSING
+// ============================================================================
+
+#define CFG_TARGET_RMS 12000.0f       // AGC target output level
+#define CFG_MAX_GAIN 12.0f            // Maximum AGC amplification
+#define CFG_SOFT_CLIP_THRESH 28000.0f // Soft clipping threshold
 
 // ============================================================================
 // DEBUG / MODE SELECTION

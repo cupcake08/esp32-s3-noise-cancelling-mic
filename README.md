@@ -1,92 +1,158 @@
 # ESP32-S3 Dual-Mic Noise Cancelling USB Microphone
 
-This project turns an ESP32-S3 into a high-quality **USB Audio Class (UAC)** microphone with advanced **Dual-Microphone Beamforming** and **Noise Cancellation** designed for noisy shop counter environments.
+High-quality **USB Audio Class (UAC)** microphone with **Dual-Microphone Beamforming** and advanced **DSP Noise Cancellation** for noisy environments.
 
-## 🌟 Features
+## Features
 
-- **USB Audio Class 1.0**: Plug-and-play on macOS, Windows, and Linux (no drivers needed).
-- **Dual Signal Processing Pipeline**:
-  - **Endfire Beamformer**: Uses delay-and-subtract (cardioid pattern) to focus on the speaker in front and reject rear noise.
-  - **NLMS Adaptive Filter**: 32-tap adaptive filter to cancel residual complex noise.
-  - **Double-Talk Detection**: Freezes adaptation when the user speaks to prevent distortion.
-  - **Noise Gate**: Silences background hiss during pauses.
-  - **AGC (Automatic Gain Control)**: Normalizes volume levels for consistent output.
-  - **Soft Limiter**: Prevents clipping and harsh distortion.
-- **High Performance**: Runs efficient floating-point DSP on ESP32-S3.
-- **Modular Codebase**: Clean, SOLID-inspired C architecture.
+- **USB Audio Class 1.0** – Plug-and-play on macOS, Windows, and Linux
+- **16kHz / 16-bit** mono audio output
+- **Dual-Mic Beamforming** – Cardioid pickup pattern for directional audio
+- **NLMS Adaptive Filter** – Cancels residual correlated noise
+- **Smooth Noise Gate** – Silences background during pauses (with hysteresis)
+- **AGC** – Automatic gain control for consistent volume
+- **Soft Limiter** – Prevents harsh clipping
 
-## 🛠 Hardware Setup
+## DSP Pipeline
 
-You need:
-- **ESP32-S3** Development Board
-- 2x **INMP441** I2S Omnidirectional Microphones
+```
+┌─────────────┐   ┌─────────────┐   ┌─────────────┐
+│ Front Mic   │──▶│ Beamformer  │──▶│ NLMS Filter │──▶
+│ (Speaker)   │   │ (Cardioid)  │   │ (Adaptive)  │
+└─────────────┘   └─────────────┘   └─────────────┘
+      │                   ▲
+      │                   │
+┌─────────────┐           │
+│ Rear Mic    │───────────┘
+│ (Noise)     │
+└─────────────┘
 
-### Wiring Diagram
+    ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
+──▶ │ HP Filter   │──▶│ Soft Limit  │──▶│ Noise Gate  │──▶
+    │ (80Hz cut)  │   │ (Clip prot) │   │ (Hysteresis)│
+    └─────────────┘   └─────────────┘   └─────────────┘
 
-Both microphones share the I2S bus. The **L/R** pin determines the channel and role.
+    ┌─────────────┐   ┌─────────────┐
+──▶ │    AGC      │──▶│   USB Out   │
+    │ (Normalize) │   │             │
+    └─────────────┘   └─────────────┘
+```
 
-| Signal | ESP32-S3 Pin | Front Mic (Customer) | Rear Mic (Noise) |
-|:------:|:------------:|:--------------------:|:----------------:|
-| **VDD**| 3.3V         | VDD                  | VDD              |
-| **GND**| GND          | GND                  | GND              |
-| **SCK**| GPIO 2       | SCK                  | SCK              |
-| **WS** | GPIO 3       | WS                   | WS               |
-| **SD** | GPIO 5       | SD                   | SD               |
-| **L/R**| —            | **GND** (Left Ch)    | **VDD** (Right Ch)|
+## Hardware
 
-> **Note**: The mics must be placed approximately **65mm apart** for the beamforming delay to match the default configuration. Front mic faces the user; Rear mic faces the noise source (e.g., street).
+### Components
+- ESP32-S3 Development Board
+- 2× INMP441 I2S MEMS Microphones
 
-## 🚀 How to Build & Flash
+### Wiring
 
-This project uses **ESP-IDF** (v5.x recommended).
+| Signal | ESP32-S3 | Front Mic | Rear Mic |
+|--------|----------|-----------|----------|
+| VDD    | 3.3V     | VDD       | VDD      |
+| GND    | GND      | GND       | GND      |
+| SCK    | GPIO 2   | SCK       | SCK      |
+| WS     | GPIO 3   | WS        | WS       |
+| SD     | GPIO 5   | SD        | SD       |
+| L/R    | —        | **GND**   | **VDD**  |
 
-1.  **Clone the repository**:
-    ```bash
-    git clone https://github.com/yourusername/esp32-uac-beamforming.git
-    cd esp32-uac-beamforming
-    ```
+> **Note**: Microphones must be ~65mm apart. Front mic faces the speaker; rear mic faces the noise source.
 
-2.  **Build**:
-    ```bash
-    idf.py build
-    ```
+## Build & Flash
 
-3.  **Flash & Monitor**:
-    ```bash
-    idf.py flash monitor
-    ```
+Requires ESP-IDF v5.x.
 
-4.  **Connect**:
-    *   Connect the ESP32-S3 USB OTG port to your computer.
-    *   Select **"ESP UAC Device"** as your input device in Sound Settings or Audio MIDI Setup.
-    *   **Rate**: 16,000 Hz / 16-bit.
+```bash
+# Build
+idf.py build
 
-## ⚙️ Configuration
+# Flash and monitor
+idf.py flash monitor
+```
 
-All tunable parameters are located in `main/config.h`. You can adjust:
+Connect ESP32-S3 USB OTG port to computer and select **"ESP UAC Device"** as audio input.
 
-- **Mic Spacing**: `CFG_MIC_SPACING_MM` (Default: 65mm)
-- **Noise Gate Threshold**: `CFG_NOISE_GATE_THRESH`
-- **AGC Target**: `CFG_TARGET_RMS`
-- **I2S Pins**: `CFG_I2S_PIN_*`
+## Configuration
 
-## 📂 Project Structure
+All parameters in `main/config.h`:
+
+### Beamforming
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `CFG_BEAMFORM_RATIO` | 0.8 | Rear subtraction (0.0-1.0) |
+| `CFG_DELAY_SAMPLES` | 3 | Mic spacing delay |
+
+### NLMS Filter
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `CFG_NLMS_MU` | 0.06 | Adaptation speed (0.01-0.1) |
+| `CFG_NLMS_RATIO` | 0.5 | Blend ratio (0.0-1.0) |
+| `CFG_NLMS_FILTER_LEN` | 32 | Filter taps |
+
+### Noise Gate
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `CFG_NOISE_GATE_OPEN_THRESH` | 60 | RMS to open gate |
+| `CFG_NOISE_GATE_CLOSE_THRESH` | 30 | RMS to close gate |
+| `CFG_NOISE_GATE_ATTACK` | 0.5 | Opening speed |
+| `CFG_NOISE_GATE_RELEASE` | 0.015 | Closing speed |
+
+### AGC
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `CFG_TARGET_RMS` | 12000 | Target output level |
+| `CFG_MAX_GAIN` | 12 | Maximum amplification |
+
+## Tuning Guide
+
+### If voice sounds rough/harsh:
+1. Reduce `CFG_BEAMFORM_RATIO` → 0.4-0.6
+2. Reduce `CFG_NLMS_RATIO` → 0.3-0.4
+3. Reduce `CFG_NLMS_MU` → 0.03-0.05
+
+### If voice sounds thin/hollow:
+- Reduce both `CFG_BEAMFORM_RATIO` and `CFG_NLMS_RATIO`
+
+### If words get cut off:
+- Increase `CFG_NOISE_GATE_ATTACK` → 0.7
+- Decrease `CFG_NOISE_GATE_RELEASE` → 0.01
+
+### If too much background noise:
+- Increase `CFG_NOISE_GATE_OPEN_THRESH` → 80-100
+- Increase `CFG_NOISE_GATE_CLOSE_THRESH` → 40-50
+
+## Project Structure
 
 ```
 main/
-├── config.h      # System-wide configuration constants
-├── main.c        # Application entry point
-├── dsp.c/.h      # Signal processing (Beamformer, NLMS, AGC)
-├── i2s_mic.c/.h  # I2S driver for dual INMP441
-└── usb_audio.c/.h# USB Audio Class 1.0 handling
+├── config.h       # All tunable parameters
+├── main.c         # Application entry point
+├── dsp.c/.h       # DSP pipeline (beamformer, NLMS, AGC)
+├── i2s_mic.c/.h   # I2S driver for dual INMP441
+└── usb_audio.c/.h # USB Audio Class handling
 ```
 
-## 📈 Roadmap (Phase 2)
+## API Reference
 
-See [phase2.md](phase2.md) for planned improvements:
-- FFT-based Coherence Suppression
-- Wiener Post-Filtering
-- Machine Learning VAD
+```c
+// Initialize DSP state
+void dsp_init(void);
+
+// Process complete pipeline (front + rear → output)
+void dsp_process_pipeline(const int16_t *front, const int16_t *rear,
+                          int16_t *output, int count);
+
+// Individual stages (for custom pipelines)
+void dsp_beamform(const int16_t *front, const int16_t *rear,
+                  int16_t *output, int count);
+void dsp_nlms_filter(int16_t *primary, const int16_t *reference, int count);
+void dsp_highpass_filter(int16_t *samples, int count);
+void dsp_soft_limit(int16_t *samples, int count);
+void dsp_noise_gate(int16_t *samples, int count);
+void dsp_agc(int16_t *samples, int count);
+
+// Utility
+int16_t dsp_inmp441_to_16bit(int32_t raw);
+float dsp_get_agc_gain(void);
+```
 
 ## License
 
