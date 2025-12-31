@@ -57,6 +57,13 @@ int16_t dsp_inmp441_to_16bit(int32_t raw);
 float dsp_get_agc_gain(void);
 
 /**
+ * @brief Get current audio RMS level (for voice activity detection)
+ *
+ * @return Current RMS level of processed audio
+ */
+float dsp_get_current_rms(void);
+
+/**
  * @brief Apply high-pass filter to remove DC offset and low-frequency rumble
  *
  * Uses a single-pole IIR filter with ~80Hz cutoff at 16kHz sample rate.

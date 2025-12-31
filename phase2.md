@@ -1,94 +1,119 @@
-# Phase 2: Advanced DSP Techniques
+# Phase 2: Frequency-Domain DSP Enhancements
 
 ## Project Context
 
-**Hardware**: ESP32-S3 with dual INMP441 microphones (endfire array)
-**Use Case**: Shop counter microphone for capturing customer speech in noisy environment
+**Hardware**: ESP32-S3 with dual INMP441 microphones (endfire array)  
+**Use Case**: Shop counter microphone for capturing customer speech in noisy environment  
 **Sample Rate**: 16kHz, 16-bit mono output over USB Audio
+
+---
 
 ## Phase 1 (Completed) ✅
 
 | Feature | Status | File |
 |---------|--------|------|
-| Endfire beamformer (delay-subtract) | ✅ Done | `main/dsp.c` |
-| NLMS adaptive filter (32 taps) | ✅ Done | `main/dsp.c` |
-| Double-talk detection | ✅ Done | `main/dsp.c` |
-| Noise gate | ✅ Done | `main/dsp.c` |
-| AGC + soft limiter | ✅ Done | `main/dsp.c` |
-| Modular Refactoring | ✅ Done | `dsp.c`, `i2s_mic.c`, `usb_audio.c` |
+| Endfire beamformer (delay-subtract) | ✅ Done | `dsp.c` |
+| NLMS adaptive filter (32 taps) | ✅ Done | `dsp.c` |
+| Double-talk detection | ✅ Done | `dsp.c` |
+| Smooth noise gate (hysteresis) | ✅ Done | `dsp.c` |
+| AGC + soft limiter | ✅ Done | `dsp.c` |
+| High-pass filter | ✅ Done | `dsp.c` |
+| Unified `dsp_process_pipeline()` | ✅ Done | `dsp.c` |
 
 ---
 
-## Phase 2: Frequency-Domain Enhancements
+## Phase 2 Progress
 
-### 1. FFT-Based Coherence Suppression
+### Stage 1: Spectral Subtraction ✅ IMPLEMENTED
 
-**Purpose**: Suppress diffuse noise (many sources, all directions) by measuring inter-mic coherence.
+| Task | Status |
+|------|--------|
+| ESP-DSP FFT integration | ✅ Done |
+| FFT wrapper (`fft_processing.c/.h`) | ✅ Done |
+| Overlap-add buffering | ✅ Done |
+| Noise estimation during silence | ✅ Done |
+| Spectral subtraction | ✅ Done |
+| Pipeline integration (Stage 5) | ✅ Done |
+| Testing & tuning | ⏳ Pending |
+
+**Config parameters** (`config.h`):
+```c
+CFG_FFT_SIZE = 256
+CFG_FFT_OVERLAP = 128
+CFG_SPECTRAL_SUB_FACTOR = 1.0  // Subtraction strength
+CFG_SPECTRAL_FLOOR = 0.01     // Minimum gain
+```
+
+---
+
+### Stage 2: Wiener Post-Filter ⏳ NEXT
+
+**Purpose**: Optimal frequency-domain noise suppression using SNR estimation.
+
+**Algorithm**:
+```
+1. Estimate noise spectrum P_noise(k) during silence
+**Changes needed**:
+- Modify `fft_processing.c` to compute Wiener gain instead of simple subtraction
+- Use VAD/noise gate state to trigger noise estimate updates
+
+---
+
+### Stage 3: Coherence-Based Suppression ⏳ FUTURE
+
+**Purpose**: Suppress diffuse noise using inter-microphone coherence.
 
 **Algorithm**:
 ```
 1. FFT both mic signals → F_front[k], F_rear[k]
 2. Compute coherence: γ²(k) = |Pxy(k)|² / (Pxx(k) * Pyy(k))
-3. High coherence → single source (keep it)
-   Low coherence → diffuse noise (attenuate it)
-4. Apply gain: G(k) = coherence_to_gain(γ²(k))
-5. Multiply beamformer output spectrum by G(k)
-6. IFFT back to time domain
+3. High coherence = single source (keep)
+4. Low coherence = diffuse noise (attenuate)
 ```
 
-**Implementation Details**:
-- Add processing to `main/dsp.c`:
-  - `dsp_process_fft()` function
-  - Overlap-add buffering
-- Add config to `main/config.h`:
-  - `#define CFG_FFT_SIZE 256`
-- **Resources**:
-  - ESP-DSP `dsps_fft2r_fc32`
-  - ~2KB RAM for buffers
+**Changes needed**:
+- Pass both front and rear samples to FFT processing
+- Compute cross-spectrum and auto-spectra
+- Apply coherence-based gain mask
 
 ---
 
-### 2. Wiener Post-Filter
+## Current DSP Pipeline
 
-**Purpose**: Polish beamformer output by estimating and suppressing residual noise.
-
-**Algorithm**:
 ```
-1. Estimate noise spectrum P_noise(k) during silence
-2. Compute SNR: SNR(k) = P_signal(k) / P_noise(k)
-3. Wiener gain: G(k) = SNR(k) / (SNR(k) + 1)
-4. Apply to beamformer output spectrum
+Stage 0: Beamformer (delay-subtract)
+Stage 1: NLMS adaptive filter
+Stage 2: High-pass filter
+Stage 3: Soft limiter
+Stage 4: Noise gate (smooth, hysteresis)
+Stage 5: Spectral subtraction ← NEW (FFT-based)
+Stage 6: AGC
 ```
-
-**Integration**:
-- Add to `dsp_process_frame()` in `main/dsp.c` (or new frequency domain handler)
-- Use VAD state from `detect_double_talk()` to update noise estimate
 
 ---
 
-### 3. Spectral Subtraction (Simpler Alternative)
-
-**Purpose**: Quick-and-dirty noise reduction if Wiener is too complex.
-
-**Algorithm**:
-```
-Y(k) = X(k) - α * N(k)
-```
-
-**Files to Modify**:
-- `main/dsp.c`: Implement spectral subtraction logic
-- `main/dsp.h`: Expose control functions
-
----
-
-## Files to Modify
+## Files Modified in Phase 2
 
 | File | Changes |
 |------|---------|
-| `main/dsp.c` | Add Frequency Domain processing (FFT, Coherence, etc.) |
-| `main/dsp.h` | Add new public API for spectral features |
-| `main/config.h` | Add FFT size, window type, overlap parameters |
-| `main/CMakeLists.txt` | Ensure `esp-dsp` is linked (already done) |
+| `fft_processing.c` | NEW - FFT wrapper, spectral subtraction |
+| `fft_processing.h` | NEW - Public API |
+| `config.h` | Added FFT parameters |
+| `dsp.c` | Integrated `fft_spectral_subtract()` |
+| `main.c` | Added `fft_init()` |
+| `CMakeLists.txt` | Added esp-dsp dependency |
+
+---
+
+## Future Roadmap ⏳
+
+| Feature | Description | Priority |
+|---------|-------------|----------|
+| **Wiener Post-Filter** | Optimal noise suppression using SNR estimation | High |
+| **Coherence Suppression** | Diffuse noise rejection using inter-mic coherence | Medium |
+| **BLE Event Output** | Send detection JSON wirelessly (single-cable setup) | Medium |
+| **OTA Updates** | Over-the-air firmware updates via Wi-Fi/BLE | Low |
+| **AEC Integration** | Acoustic Echo Cancellation for full-duplex comms | Low |
 
 ---
 
@@ -96,4 +121,3 @@ Y(k) = X(k) - α * N(k)
 
 - [ESP-DSP FFT Documentation](https://docs.espressif.com/projects/esp-dsp/en/latest/esp-dsp-apis-reference.html)
 - [Speech Enhancement: Theory and Practice](https://www.springer.com/gp/book/9783642002953)
-- [Microphone Array Signal Processing](https://www.springer.com/gp/book/9783540786115)

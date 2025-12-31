@@ -20,6 +20,24 @@
 #define CFG_I2S_PIN_WS GPIO_NUM_3  // Word Select (shared between mics)
 #define CFG_I2S_PIN_SD GPIO_NUM_5  // Serial Data (both mics tied together)
 
+// PIR Sensor - Basic
+#define CFG_PIR_GPIO GPIO_NUM_4 // PIR sensor input
+
+// PIR Sensor - Confirmation (prevent false alarms from passersby)
+#define CFG_PIR_CONFIRM_WINDOW_MS 3000 // Window to count triggers (3s)
+#define CFG_PIR_CONFIRM_TRIGGERS 3     // Min triggers to confirm presence
+#define CFG_PIR_HOLD_TIME_MS 15000     // Hold presence for 15s after confirmed
+
+// Voice Activity Detection (additional confirmation)
+#define CFG_VOICE_DETECT_THRESHOLD 500.0f // RMS threshold for voice
+#define CFG_VOICE_CONFIRM_DURATION_MS 300 // Need 300ms of sustained voice
+#define CFG_VOICE_TIMEOUT_MS 5000 // 5s to detect voice after PIR confirmed
+
+// Serial Output (JSON events)
+#define CFG_SERIAL_UART_NUM UART_NUM_0
+#define CFG_SERIAL_TX_PIN GPIO_NUM_43 // Default UART0 TX
+#define CFG_SERIAL_BAUD 115200
+
 // ============================================================================
 // AUDIO CONFIGURATION
 // ============================================================================

@@ -33,6 +33,9 @@ static float s_agc_gain = 1.0f;
 // Noise gate state (0.0 = closed/silent, 1.0 = open/pass through)
 static float s_gate_gain = 0.0f;
 
+// Current audio RMS (for voice activity detection)
+static float s_current_rms = 0.0f;
+
 // ============================================================================
 // PRIVATE FUNCTIONS
 // ============================================================================
@@ -126,11 +129,13 @@ void dsp_init(void) {
   memset(s_nlms_buffer, 0, sizeof(s_nlms_buffer));
   s_delay_idx = 0;
   s_agc_gain = 1.0f;
-
-  // Reset high-pass filter state
+  s_gate_gain = 0.0f;
+  s_current_rms = 0.0f;
   s_hp_prev_in = 0.0f;
   s_hp_prev_out = 0.0f;
 }
+
+float dsp_get_current_rms(void) { return s_current_rms; }
 
 int16_t dsp_inmp441_to_16bit(int32_t raw) {
   // INMP441: 24-bit left-aligned in 32-bit word
@@ -247,6 +252,8 @@ void dsp_agc(int16_t *samples, int count) {
 
   // Only adjust if there's significant signal
   if (current_rms > 100.0f) {
+    // Store for voice activity detection
+    s_current_rms = current_rms;
     // Calculate target gain
     float target_gain = CFG_TARGET_RMS / current_rms;
 

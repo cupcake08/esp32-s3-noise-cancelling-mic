@@ -11,6 +11,7 @@
  * - usb_audio.c: USB Audio Class driver
  */
 
+#include "ble_output.h"
 #include "config.h"
 #include "dsp.h"
 #include "esp_log.h"
@@ -18,6 +19,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "i2s_mic.h"
+#include "pir_sensor.h"
+#include "serial_output.h"
 #include "usb_audio.h"
 
 static const char *TAG = "MAIN";
@@ -101,6 +104,15 @@ void app_main(void) {
   if (!fft_init()) {
     ESP_LOGW(TAG, "FFT init failed - spectral subtraction disabled");
   }
+
+  // Initialize serial output (for JSON events - debug)
+  serial_output_init();
+
+  // Initialize BLE output (for JSON events - wireless)
+  ble_output_init();
+
+  // Initialize PIR sensor (customer detection)
+  pir_init();
 
   // Initialize I2S microphones
   if (i2s_mic_init() != ESP_OK) {

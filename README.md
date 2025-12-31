@@ -8,9 +8,12 @@ High-quality **USB Audio Class (UAC)** microphone with **Dual-Microphone Beamfor
 - **16kHz / 16-bit** mono audio output
 - **Dual-Mic Beamforming** – Cardioid pickup pattern for directional audio
 - **NLMS Adaptive Filter** – Cancels residual correlated noise
+- **Spectral Subtraction** – FFT-based noise reduction
 - **Smooth Noise Gate** – Silences background during pauses (with hysteresis)
 - **AGC** – Automatic gain control for consistent volume
 - **Soft Limiter** – Prevents harsh clipping
+- **Customer Detection** – PIR + voice activity for robust presence detection
+- **BLE Event Output** – Wireless JSON notifications (macOS compatible)
 
 ## DSP Pipeline
 
@@ -42,9 +45,11 @@ High-quality **USB Audio Class (UAC)** microphone with **Dual-Microphone Beamfor
 ### Components
 - ESP32-S3 Development Board
 - 2× INMP441 I2S MEMS Microphones
+- PIR Motion Sensor (HC-SR501 or similar)
 
 ### Wiring
 
+**Dual Microphones (I2S)**
 | Signal | ESP32-S3 | Front Mic | Rear Mic |
 |--------|----------|-----------|----------|
 | VDD    | 3.3V     | VDD       | VDD      |
@@ -53,6 +58,13 @@ High-quality **USB Audio Class (UAC)** microphone with **Dual-Microphone Beamfor
 | WS     | GPIO 3   | WS        | WS       |
 | SD     | GPIO 5   | SD        | SD       |
 | L/R    | —        | **GND**   | **VDD**  |
+
+**PIR Sensor**
+| Signal | ESP32-S3 | PIR Sensor |
+|--------|----------|------------|
+| VCC    | 3.3V     | VCC        |
+| GND    | GND      | GND        |
+| OUT    | GPIO 4   | DO         |
 
 > **Note**: Microphones must be ~65mm apart. Front mic faces the speaker; rear mic faces the noise source.
 
