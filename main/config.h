@@ -20,10 +20,26 @@
 #define CFG_I2S_PIN_WS GPIO_NUM_3  // Word Select (shared between mics)
 #define CFG_I2S_PIN_SD GPIO_NUM_5  // Serial Data (both mics tied together)
 
-// PIR Sensor - Basic
+// Presence Sensor Configuration
+#define SENSOR_TYPE_PIR 0
+#define SENSOR_TYPE_ULTRASONIC 1
+#define SENSOR_TYPE_LD2410 2
+
+#define CFG_ACTIVE_SENSOR_TYPE SENSOR_TYPE_PIR // Default to PIR for now
+
+// PIR Sensor (Type 0)
 #define CFG_PIR_GPIO GPIO_NUM_6 // PIR sensor input
 
-// PIR Sensor - Confirmation (prevent false alarms from passersby)
+// Ultrasonic Sensor (Type 1)
+#define CFG_US_TRIG_GPIO GPIO_NUM_7
+#define CFG_US_ECHO_GPIO GPIO_NUM_8
+#define CFG_US_MAX_DIST_CM 100       // Detect customer if < 100cm (1 meter)
+#define CFG_US_CHECK_INTERVAL_MS 200 // Ping every 200ms
+
+// LD2410 mmWave Sensor (Type 2 - GPIO Mode)
+#define CFG_LD2410_GPIO GPIO_NUM_9 // "OUT" pin from LD2410 (Active High)
+
+// PIR/Presence Logic
 #define CFG_PIR_CONFIRM_WINDOW_MS 10000 // Window to count triggers (10s)
 #define CFG_PIR_CONFIRM_TRIGGERS 4      // Min triggers to confirm presence
 #define CFG_PIR_DEBOUNCE_MS 500    // Ignore triggers within 500ms of each other

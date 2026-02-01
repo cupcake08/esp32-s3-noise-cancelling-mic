@@ -19,8 +19,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "i2s_mic.h"
-#include "pir_sensor.h"
+#include "presence_sensor.h"
 #include "serial_output.h"
+#include "test_afe.h"
 #include "usb_audio.h"
 
 static const char *TAG = "MAIN";
@@ -97,6 +98,97 @@ void app_main(void) {
   ESP_LOGI(TAG, "Mic Spacing: %d mm", CFG_MIC_SPACING_MM);
   ESP_LOGI(TAG, "Delay: %d samples", CFG_DELAY_SAMPLES);
 
+#if CFG_MIC_TEST_MODE == 4
+  // =====================================================================
+  // MODE 4: USB + AFE ONLY (ESP-SR processing, no custom DSP, no BLE/PIR)
+  // =====================================================================
+  ESP_LOGW(TAG, "*** USB + AFE ONLY MODE (ESP-SR Quality Test) ***");
+  ESP_LOGI(TAG, "AFE (AEC+NS+VAD) enabled, No BLE, No PIR, No custom DSP");
+
+  // Initialize DSP (needed for sample conversion)
+  dsp_init();
+
+  // Initialize I2S microphones
+  if (i2s_mic_init() != ESP_OK) {
+    ESP_LOGE(TAG, "I2S initialization failed!");
+    return;
+  }
+
+  // Initialize USB Audio (with AFE enabled)
+  if (usb_audio_init() != ESP_OK) {
+    ESP_LOGE(TAG, "USB Audio initialization failed!");
+    return;
+  }
+
+  ESP_LOGI(TAG, "================================================");
+  ESP_LOGI(TAG, "USB Mic Ready! (AFE Processing Active)");
+  ESP_LOGI(TAG, "Open any audio recorder to test ESP-SR quality");
+  ESP_LOGI(TAG, "================================================");
+
+  // Start USB audio (blocks)
+  usb_audio_start();
+
+#elif CFG_MIC_TEST_MODE == 3
+  // =====================================================================
+  // MODE 3: MINIMAL USB MIC ONLY (no BLE, no PIR, no AFE)
+  // =====================================================================
+  ESP_LOGW(TAG, "*** USB MIC ONLY MODE (Pure Audio Test) ***");
+  ESP_LOGI(TAG, "No BLE, No PIR, No AFE - Just USB Audio");
+
+  // Initialize DSP only
+  dsp_init();
+
+  // Initialize I2S microphones
+  if (i2s_mic_init() != ESP_OK) {
+    ESP_LOGE(TAG, "I2S initialization failed!");
+    return;
+  }
+
+  // Initialize USB Audio (without AFE)
+  if (usb_audio_init() != ESP_OK) {
+    ESP_LOGE(TAG, "USB Audio initialization failed!");
+    return;
+  }
+
+  ESP_LOGI(TAG, "================================================");
+  ESP_LOGI(TAG, "USB Mic Ready! Connect to USB-OTG port");
+  ESP_LOGI(TAG, "Open any audio recorder to test audio quality");
+  ESP_LOGI(TAG, "================================================");
+
+  // Start USB audio (blocks)
+  usb_audio_start();
+
+#elif CFG_MIC_TEST_MODE == 1
+  // Initialize DSP
+  dsp_init();
+
+  // Initialize I2S microphones
+  if (i2s_mic_init() != ESP_OK) {
+    ESP_LOGE(TAG, "I2S initialization failed!");
+    return;
+  }
+
+  ESP_LOGW(TAG, "*** MIC TEST MODE (Raw I2S Levels) ***");
+  xTaskCreate(mic_test_task, "mic_test", 4096, NULL, 5, NULL);
+
+#elif CFG_MIC_TEST_MODE == 2
+  // Initialize DSP
+  dsp_init();
+
+  // Initialize I2S microphones
+  if (i2s_mic_init() != ESP_OK) {
+    ESP_LOGE(TAG, "I2S initialization failed!");
+    return;
+  }
+
+  ESP_LOGW(TAG, "*** AFE TEST MODE (Mic + AFE + VAD) ***");
+  test_afe_run(); // This function loops forever
+
+#else
+  // =====================================================================
+  // MODE 0: FULL SYSTEM (USB Audio + BLE + PIR + AFE)
+  // =====================================================================
+
   // Initialize DSP
   dsp_init();
 
@@ -111,8 +203,8 @@ void app_main(void) {
   // Initialize BLE output (for JSON events - wireless)
   ble_output_init();
 
-  // Initialize PIR sensor (customer detection)
-  pir_init();
+  // Initialize Presence sensor (PIR/Ultrasonic/LD2410)
+  presence_sensor_init();
 
   // Initialize I2S microphones
   if (i2s_mic_init() != ESP_OK) {
@@ -120,10 +212,6 @@ void app_main(void) {
     return;
   }
 
-#if CFG_MIC_TEST_MODE
-  ESP_LOGW(TAG, "*** MIC TEST MODE ***");
-  xTaskCreate(mic_test_task, "mic_test", 4096, NULL, 5, NULL);
-#else
   // Initialize USB Audio
   if (usb_audio_init() != ESP_OK) {
     ESP_LOGE(TAG, "USB Audio initialization failed!");
