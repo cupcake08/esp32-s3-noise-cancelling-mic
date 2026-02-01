@@ -3,11 +3,14 @@
  * @brief BLE event output using NimBLE stack
  *
  * Implements BLE GATT server for customer detection notifications.
+ * Also receives echo reference audio for AEC.
  * Uses NimBLE with security for macOS compatibility.
  */
 
 #include "ble_output.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/ringbuf.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
@@ -34,13 +37,24 @@ static const ble_uuid128_t gatt_svr_chr_uuid =
     BLE_UUID128_INIT(0xa8, 0x26, 0x1b, 0x36, 0x07, 0xea, 0xf5, 0xb7, 0x88, 0x46,
                      0xe1, 0x36, 0x3e, 0x48, 0xb5, 0xbe);
 
+// Echo Reference Characteristic UUID: beb5483f-36e1-4688-b7f5-ea07361b26a8
+static const ble_uuid128_t gatt_echo_ref_chr_uuid =
+    BLE_UUID128_INIT(0xa8, 0x26, 0x1b, 0x36, 0x07, 0xea, 0xf5, 0xb7, 0x88, 0x46,
+                     0xe1, 0x36, 0x3f, 0x48, 0xb5, 0xbe);
+
 // ============================================================================
 // STATE
 // ============================================================================
 
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_event_chr_val_handle;
+static uint16_t s_echo_ref_chr_val_handle;
 static bool s_notify_enabled = false;
+static bool s_customer_present = false; // Persistence state
+
+// Echo reference ringbuffer for AEC
+#define ECHO_REF_RINGBUF_SIZE 8192
+static RingbufHandle_t s_echo_ref_ringbuf = NULL;
 
 // ============================================================================
 // GATT CALLBACKS
@@ -48,6 +62,8 @@ static bool s_notify_enabled = false;
 
 static int gatt_chr_access(uint16_t conn_handle, uint16_t attr_handle,
                            struct ble_gatt_access_ctxt *ctxt, void *arg);
+static int gatt_echo_ref_access(uint16_t conn_handle, uint16_t attr_handle,
+                                struct ble_gatt_access_ctxt *ctxt, void *arg);
 
 static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
     {
@@ -56,10 +72,18 @@ static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
         .characteristics =
             (struct ble_gatt_chr_def[]){
                 {
+                    // Event notification characteristic
                     .uuid = &gatt_svr_chr_uuid.u,
                     .access_cb = gatt_chr_access,
                     .val_handle = &s_event_chr_val_handle,
                     .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                },
+                {
+                    // Echo reference write characteristic (for AEC)
+                    .uuid = &gatt_echo_ref_chr_uuid.u,
+                    .access_cb = gatt_echo_ref_access,
+                    .val_handle = &s_echo_ref_chr_val_handle,
+                    .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
                 },
                 {0}, // End of characteristics
             },
@@ -73,6 +97,23 @@ static int gatt_chr_access(uint16_t conn_handle, uint16_t attr_handle,
   if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
     const char *status = "{\"status\":\"ready\"}";
     os_mbuf_append(ctxt->om, status, strlen(status));
+  }
+  return 0;
+}
+
+static int gatt_echo_ref_access(uint16_t conn_handle, uint16_t attr_handle,
+                                struct ble_gatt_access_ctxt *ctxt, void *arg) {
+  // Handle write requests - store echo reference audio samples
+  if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+    if (s_echo_ref_ringbuf && ctxt->om) {
+      uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+      uint8_t *data = malloc(len);
+      if (data) {
+        os_mbuf_copydata(ctxt->om, 0, len, data);
+        xRingbufferSend(s_echo_ref_ringbuf, data, len, 0);
+        free(data);
+      }
+    }
   }
   return 0;
 }
@@ -108,6 +149,21 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg) {
   case BLE_GAP_EVENT_SUBSCRIBE:
     s_notify_enabled = event->subscribe.cur_notify;
     ESP_LOGI(TAG, "BLE notify %s", s_notify_enabled ? "enabled" : "disabled");
+
+    // Resend persistent state if client subscribes
+    if (s_notify_enabled) {
+      ESP_LOGI(TAG, "Resending active state to new subscriber: %s",
+               s_customer_present ? "DETECTED" : "LOST");
+      // Use a small delay to ensure client is ready to receive
+      vTaskDelay(pdMS_TO_TICKS(100));
+
+      const char *json = s_customer_present ? "{\"type\":\"CUSTOMER_DETECTED\"}"
+                                            : "{\"type\":\"CUSTOMER_LOST\"}";
+      struct os_mbuf *om = ble_hs_mbuf_from_flat(json, strlen(json));
+      if (om) {
+        ble_gatts_notify_custom(s_conn_handle, s_event_chr_val_handle, om);
+      }
+    }
     break;
 
   case BLE_GAP_EVENT_ENC_CHANGE:
@@ -232,10 +288,18 @@ void ble_output_init(void) {
   // Start NimBLE host task
   nimble_port_freertos_init(ble_host_task);
 
+  // Create echo reference ringbuffer for AEC
+  s_echo_ref_ringbuf =
+      xRingbufferCreate(ECHO_REF_RINGBUF_SIZE, RINGBUF_TYPE_BYTEBUF);
+  if (!s_echo_ref_ringbuf) {
+    ESP_LOGW(TAG, "Failed to create echo ref ringbuffer");
+  }
+
   ESP_LOGI(TAG, "BLE initialized, will advertise as \"%s\"", DEVICE_NAME);
 }
 
 void ble_send_customer_detected(void) {
+  s_customer_present = true; // Update persistent state
   if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE || !s_notify_enabled) {
     ESP_LOGD(TAG, "No BLE client for CUSTOMER_DETECTED");
     return;
@@ -257,6 +321,7 @@ void ble_send_customer_detected(void) {
 }
 
 void ble_send_customer_lost(void) {
+  s_customer_present = false; // Update persistent state
   if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE || !s_notify_enabled) {
     ESP_LOGD(TAG, "No BLE client for CUSTOMER_LOST");
     return;
@@ -277,4 +342,68 @@ void ble_send_customer_lost(void) {
   }
 }
 
+void ble_send_speech_start(void) {
+  if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+    ESP_LOGD(TAG, "BLE: SPEECH_START skipped (not connected)");
+    return;
+  }
+  if (!s_notify_enabled) {
+    ESP_LOGW(TAG, "BLE: SPEECH_START skipped (notify not enabled)");
+    return;
+  }
+
+  const char *json = "{\"type\":\"SPEECH_START\"}";
+  struct os_mbuf *om = ble_hs_mbuf_from_flat(json, strlen(json));
+  if (om) {
+    int rc = ble_gatts_notify_custom(s_conn_handle, s_event_chr_val_handle, om);
+    if (rc == 0) {
+      ESP_LOGI(TAG, "BLE: SPEECH_START sent");
+    } else {
+      ESP_LOGE(TAG, "BLE: SPEECH_START failed (rc=%d)", rc);
+    }
+  }
+}
+
+void ble_send_speech_end(void) {
+  if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+    ESP_LOGD(TAG, "BLE: SPEECH_END skipped (not connected)");
+    return;
+  }
+  if (!s_notify_enabled) {
+    ESP_LOGW(TAG, "BLE: SPEECH_END skipped (notify not enabled)");
+    return;
+  }
+
+  const char *json = "{\"type\":\"SPEECH_END\"}";
+  struct os_mbuf *om = ble_hs_mbuf_from_flat(json, strlen(json));
+  if (om) {
+    int rc = ble_gatts_notify_custom(s_conn_handle, s_event_chr_val_handle, om);
+    if (rc == 0) {
+      ESP_LOGI(TAG, "BLE: SPEECH_END sent");
+    } else {
+      ESP_LOGE(TAG, "BLE: SPEECH_END failed (rc=%d)", rc);
+    }
+  }
+}
+
 bool ble_is_connected(void) { return s_conn_handle != BLE_HS_CONN_HANDLE_NONE; }
+
+int ble_get_echo_ref_samples(int16_t *output, int max_samples) {
+  if (!s_echo_ref_ringbuf || !output || max_samples <= 0) {
+    return 0;
+  }
+
+  size_t max_bytes = max_samples * sizeof(int16_t);
+  size_t item_size = 0;
+  void *data =
+      xRingbufferReceiveUpTo(s_echo_ref_ringbuf, &item_size, 0, max_bytes);
+
+  if (!data || item_size == 0) {
+    return 0;
+  }
+
+  memcpy(output, data, item_size);
+  vRingbufferReturnItem(s_echo_ref_ringbuf, data);
+
+  return item_size / sizeof(int16_t);
+}

@@ -27,8 +27,8 @@ esp_err_t i2s_mic_init(void) {
   // More DMA buffers = less chance of underrun
   i2s_chan_config_t chan_cfg =
       I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
-  chan_cfg.dma_desc_num = 6;    // 6 DMA descriptors (default is 4)
-  chan_cfg.dma_frame_num = 240; // 240 frames per descriptor
+  chan_cfg.dma_desc_num = 6;    // 6 DMA descriptors
+  chan_cfg.dma_frame_num = 256; // 256 samples per frame (Matches AFE chunk)
 
   esp_err_t ret = i2s_new_channel(&chan_cfg, NULL, &s_rx_handle);
   if (ret != ESP_OK) {
