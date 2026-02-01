@@ -21,17 +21,26 @@
 #define CFG_I2S_PIN_SD GPIO_NUM_5  // Serial Data (both mics tied together)
 
 // PIR Sensor - Basic
-#define CFG_PIR_GPIO GPIO_NUM_4 // PIR sensor input
+#define CFG_PIR_GPIO GPIO_NUM_6 // PIR sensor input
 
 // PIR Sensor - Confirmation (prevent false alarms from passersby)
-#define CFG_PIR_CONFIRM_WINDOW_MS 3000 // Window to count triggers (3s)
-#define CFG_PIR_CONFIRM_TRIGGERS 3     // Min triggers to confirm presence
-#define CFG_PIR_HOLD_TIME_MS 15000     // Hold presence for 15s after confirmed
+#define CFG_PIR_CONFIRM_WINDOW_MS 10000 // Window to count triggers (10s)
+#define CFG_PIR_CONFIRM_TRIGGERS 4      // Min triggers to confirm presence
+#define CFG_PIR_DEBOUNCE_MS 500    // Ignore triggers within 500ms of each other
+#define CFG_PIR_HOLD_TIME_MS 30000 // Hold presence for 30s after confirmed
 
 // Voice Activity Detection (additional confirmation)
 #define CFG_VOICE_DETECT_THRESHOLD 500.0f // RMS threshold for voice
 #define CFG_VOICE_CONFIRM_DURATION_MS 300 // Need 300ms of sustained voice
 #define CFG_VOICE_TIMEOUT_MS 5000 // 5s to detect voice after PIR confirmed
+#define CFG_VAD_MODE                                                           \
+  0 // 0=Amplitude (Custom), 1=Neural (ESP-SR) -> USING CUSTOM
+#define CFG_VAD_MIN_SPEECH_MS 100 // Min speech duration to trigger SPEECH_START
+#define CFG_VAD_MIN_SILENCE_MS 1500 // 1.5 seconds silence before SPEECH_END
+
+// Proximity Detection (Front/Rear mic ratio)
+#define CFG_PROXIMITY_RATIO_THRESHOLD 1.1f // Front/Rear ratio for "close"
+#define CFG_PROXIMITY_MIN_AMPLITUDE 200    // Min amplitude to consider valid
 
 // Serial Output (JSON events)
 #define CFG_SERIAL_UART_NUM UART_NUM_0
@@ -103,6 +112,12 @@
 // DEBUG / MODE SELECTION
 // ============================================================================
 
-#define CFG_MIC_TEST_MODE 0 // 0 = USB Audio, 1 = Console test
+// Mode selection:
+// 0 = USB Audio + BLE + PIR + AFE (full system)
+// 1 = Console mic test (raw I2S levels)
+// 2 = AFE test (mic + AFE/VAD, logs to console)
+// 3 = USB Mic ONLY (no BLE, no PIR, no AFE - pure raw audio test)
+// 4 = USB + AFE ONLY (no BLE, no PIR, no custom DSP - test ESP-SR quality)
+#define CFG_MIC_TEST_MODE 0
 
 #endif // CONFIG_H
